@@ -7,6 +7,7 @@ import { type CategoryOption } from "@/components/CategorySelect";
 
 type Transaction = {
   id: string;
+  type: string;
   date: Date;
   amount: number;
   category: string;
@@ -29,8 +30,9 @@ export function TransactionsSearch({
   category,
   advancedActive,
   transactions,
-  categories,
-  type,
+  expenseCategories,
+  incomeCategories,
+  activeType,
   searchClassName,
   listClassName,
 }: {
@@ -42,8 +44,10 @@ export function TransactionsSearch({
   category?: string;
   advancedActive?: boolean;
   transactions: Transaction[];
-  categories: CategoryOption[];
-  type: "EXPENSE" | "INCOME";
+  expenseCategories: CategoryOption[];
+  incomeCategories: CategoryOption[];
+  /** Wybrany filtr rodzaju; pusty = wydatki i przychody razem. */
+  activeType?: "EXPENSE" | "INCOME";
   searchClassName?: string;
   listClassName?: string;
 }) {
@@ -70,12 +74,17 @@ export function TransactionsSearch({
           categories={filterCategories}
           category={category}
           advancedActive={advancedActive}
+          activeType={activeType}
           liveQuery={liveQuery}
           onLiveQueryChange={setLiveQuery}
         />
       </div>
       <div className={`${outlineBox} ${listClassName ?? ""}`}>
-        <TransactionsList transactions={filtered} categories={categories} type={type} />
+        <TransactionsList
+          transactions={filtered}
+          expenseCategories={expenseCategories}
+          incomeCategories={incomeCategories}
+        />
       </div>
     </>
   );

@@ -158,8 +158,9 @@ export async function getCategoryBreakdown(
   );
 }
 
+// `type` pominiete = wydatki i przychody razem (polaczona lista).
 export async function getTransactions(
-  type: "EXPENSE" | "INCOME",
+  type: "EXPENSE" | "INCOME" | undefined,
   year: number,
   month?: number,
   category?: string,
@@ -171,11 +172,11 @@ export async function getTransactions(
 
   return prisma.transaction.findMany({
     where: {
-      type,
+      ...(type ? { type } : {}),
       date: { gte: start, lt: end },
       ...(category ? { category } : {}),
     },
-    orderBy: { date: "desc" },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
 }
 

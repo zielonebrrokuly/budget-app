@@ -22,12 +22,17 @@ function todayIso() {
 const WEEKDAYS_PL = ["nie", "pon", "wt", "śr", "czw", "pt", "sob"];
 
 export function TransactionForm({
-  type,
-  categories,
+  expenseCategories,
+  incomeCategories,
+  initialType = "EXPENSE",
 }: {
-  type: "EXPENSE" | "INCOME";
-  categories: CategoryOption[];
+  expenseCategories: CategoryOption[];
+  incomeCategories: CategoryOption[];
+  initialType?: "EXPENSE" | "INCOME";
 }) {
+  // Jeden formularz na oba rodzaje — przełącznik zamiast dwóch osobnych stron.
+  const [type, setType] = useState<"EXPENSE" | "INCOME">(initialType);
+  const categories = type === "INCOME" ? incomeCategories : expenseCategories;
   const [state, formAction, pending] = useActionState(createTransaction, initialState);
   const formRef = useRef<HTMLFormElement>(null);
   const [date, setDate] = useState(todayIso());
@@ -71,6 +76,22 @@ export function TransactionForm({
     <form ref={formRef} action={formAction} className="flex flex-col gap-2.5">
       <input type="hidden" name="type" value={type} />
 
+      <div className="flex gap-1 rounded-xl bg-surface-alt border border-border p-1">
+        {(["EXPENSE", "INCOME"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={type === t}
+            onClick={() => setType(t)}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+              type === t ? "bg-accent text-white" : "text-muted hover:text-foreground"
+            }`}
+          >
+            {t === "EXPENSE" ? "Wydatek" : "Przychód"}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-col gap-1 text-xs text-muted">
         Data
         <input type="hidden" name="date" value={date} />
@@ -112,6 +133,9 @@ export function TransactionForm({
         <label className="flex flex-col gap-0.5 text-xs text-muted">
           Kategoria
           <CategorySelect
+            // Bez klucza select zachowałby wybór z poprzedniego rodzaju, a tamta
+            // kategoria nie istnieje po drugiej stronie — akcja by ją odrzuciła.
+            key={type}
             categories={categories}
             required
             placeholder="Wybierz"

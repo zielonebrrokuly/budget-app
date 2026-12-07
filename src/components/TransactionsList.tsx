@@ -4,6 +4,7 @@ import { formatCurrency } from "@/lib/format";
 
 type Transaction = {
   id: string;
+  type: string;
   date: Date;
   amount: number;
   category: string;
@@ -13,22 +14,29 @@ type Transaction = {
 
 export function TransactionsList({
   transactions,
-  categories,
-  type,
+  expenseCategories,
+  incomeCategories,
 }: {
   transactions: Transaction[];
-  categories: CategoryOption[];
-  type: "EXPENSE" | "INCOME";
+  expenseCategories: CategoryOption[];
+  incomeCategories: CategoryOption[];
 }) {
-  const total = transactions.reduce((sum, t) => sum + t.amount, 0);
-
   if (transactions.length === 0) {
     return (
-      <p className="text-sm text-muted py-6 text-center">
-        Brak transakcji w wybranym okresie.
-      </p>
+      <p className="text-sm text-muted py-6 text-center">Brak transakcji w wybranym okresie.</p>
     );
   }
+
+  // Lista bywa mieszana, więc jedna „Suma" byłaby myląca — rozbijamy na strony
+  // i pokazujemy bilans, czyli to, co realnie zostało.
+  let income = 0;
+  let expense = 0;
+  for (const t of transactions) {
+    if (t.type === "INCOME") income += t.amount;
+    else expense += t.amount;
+  }
+  const balance = income - expense;
+  const mixed = income > 0 && expense > 0;
 
   return (
     <div className="flex flex-col gap-1">
@@ -43,12 +51,40 @@ export function TransactionsList({
       </div>
       <div className="flex flex-col gap-2">
         {transactions.map((t) => (
-          <TransactionRow key={t.id} transaction={t} categories={categories} type={type} />
+          <TransactionRow
+            key={t.id}
+            transaction={t}
+            expenseCategories={expenseCategories}
+            incomeCategories={incomeCategories}
+          />
         ))}
       </div>
-      <div className="flex justify-between px-3 pt-3 mt-2 border-t border-border text-sm">
-        <span className="text-muted">Suma</span>
-        <span className="font-semibold text-foreground">{formatCurrency(total)}</span>
+
+      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-3 pt-3 mt-2 border-t border-border text-sm">
+        {mixed ? (
+          <>
+            <span className="text-muted">
+              Przychody <span className="text-positive tabular-nums">{formatCurrency(income)}</span>
+              {" · "}
+              Wydatki <span className="text-foreground tabular-nums">{formatCurrency(expense)}</span>
+            </span>
+            <span className="text-muted">
+              Bilans{" "}
+              <span
+                className={`font-semibold tabular-nums ${balance < 0 ? "text-negative" : "text-positive"}`}
+              >
+                {formatCurrency(balance)}
+              </span>
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-muted">Suma</span>
+            <span className="font-semibold text-foreground tabular-nums">
+              {formatCurrency(income > 0 ? income : expense)}
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

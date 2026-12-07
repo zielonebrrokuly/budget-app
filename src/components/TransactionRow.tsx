@@ -16,20 +16,25 @@ function toIso(date: Date) {
 
 export function TransactionRow({
   transaction,
-  categories,
-  type,
+  expenseCategories,
+  incomeCategories,
 }: {
   transaction: {
     id: string;
+    type: string;
     date: Date;
     amount: number;
     category: string;
     description: string | null;
     deductedFromFood: boolean;
   };
-  categories: CategoryOption[];
-  type: "EXPENSE" | "INCOME";
+  expenseCategories: CategoryOption[];
+  incomeCategories: CategoryOption[];
 }) {
+  // Lista jest mieszana, więc rodzaj czytamy z samego wpisu — jeden props na całą
+  // listę podsuwałby przychodom kategorie wydatków.
+  const type = transaction.type === "INCOME" ? "INCOME" : "EXPENSE";
+  const categories = type === "INCOME" ? incomeCategories : expenseCategories;
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(updateTransaction, initialState);
 
@@ -110,7 +115,10 @@ export function TransactionRow({
     <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-surface-alt transition-colors">
       <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-4 gap-x-2 gap-y-0.5 items-center">
         <span className="text-xs text-muted">{formatDate(transaction.date)}</span>
-        <span className="text-xs font-medium text-foreground">
+        <span
+          className={`text-xs font-medium tabular-nums ${type === "INCOME" ? "text-positive" : "text-foreground"}`}
+        >
+          {type === "INCOME" ? "+ " : "- "}
           {formatCurrency(transaction.amount)}
         </span>
         <span className="text-xs text-foreground truncate min-w-0">{transaction.category}</span>

@@ -4,8 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/transakcje/wydatki", label: "Wydatki" },
-  { href: "/transakcje/przychody", label: "Przychody" },
+  { href: "/transakcje", label: "Transakcje" },
   { href: "/transakcje/historia", label: "Historia" },
 ];
 

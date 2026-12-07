@@ -53,6 +53,7 @@ export function PeriodFilter({
   categories,
   category,
   advancedActive = false,
+  activeType,
   liveQuery,
   onLiveQueryChange,
 }: {
@@ -63,6 +64,8 @@ export function PeriodFilter({
   categories?: CategoryOption[];
   category?: string;
   advancedActive?: boolean;
+  /** Podaj (choćby pusty) na połączonej liście, żeby pojawił się filtr rodzaju. */
+  activeType?: "EXPENSE" | "INCOME";
   liveQuery: string;
   onLiveQueryChange: (value: string) => void;
 }) {
@@ -107,6 +110,14 @@ export function PeriodFilter({
             : "hidden"
         }
       >
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Rodzaj
+          <select name="type" defaultValue={activeType ?? ""} className={selectClass}>
+            <option value="">Wydatki i przychody</option>
+            <option value="EXPENSE">Tylko wydatki</option>
+            <option value="INCOME">Tylko przychody</option>
+          </select>
+        </label>
         <label className="flex flex-col gap-1 text-sm text-muted">
           Rok
           <select name="year" defaultValue={year} className={selectClass}>
