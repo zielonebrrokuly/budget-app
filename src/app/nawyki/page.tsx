@@ -4,7 +4,7 @@ import { HabitMonthGrid } from "@/components/HabitMonthGrid";
 import { HabitHeatmap } from "@/components/HabitHeatmap";
 import { MonthPicker } from "@/components/MonthPicker";
 import { MonthSwitcher } from "@/components/MonthSwitcher";
-import { getHabits, getHabitEntries } from "@/lib/queries";
+import { getHabits, getHabitEntries, getHabitYears } from "@/lib/queries";
 import { MONTH_NAMES } from "@/lib/categories";
 import { addDays, monthDays, startOfDay } from "@/lib/habits";
 
@@ -13,15 +13,17 @@ export const dynamic = "force-dynamic";
 export default async function NawykiPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; year?: string }>;
 }) {
   const params = await searchParams;
   const today = startOfDay(new Date());
-  const year = today.getFullYear();
+  // Rok z adresu, nie z zegara — inaczej po 1 stycznia odhaczenia z poprzedniego
+  // roku zostają w bazie, ale nie ma jak ich zobaczyć ani poprawić.
+  const year = params.year ? Number(params.year) : today.getFullYear();
   const selectedMonth = params.month !== undefined ? Number(params.month) : today.getMonth();
 
   const days = monthDays(year, selectedMonth);
-  const habits = await getHabits();
+  const [habits, habitYears] = await Promise.all([getHabits(), getHabitYears()]);
 
   // Sięgamy 60 dni przed miesiąc, żeby seria licząca wstecz od dziś nie urywała
   // się sztucznie na pierwszym dniu oglądanego okresu.
@@ -53,8 +55,18 @@ export default async function NawykiPage({
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">Nawyki — {monthLabel}</h1>
 
-      <MonthPicker selectedMonth={selectedMonth} year={year} basePath="/nawyki" />
-      <MonthSwitcher selectedMonth={selectedMonth} basePath="/nawyki" />
+      <MonthPicker
+        selectedMonth={selectedMonth}
+        year={year}
+        basePath="/nawyki"
+        years={habitYears}
+      />
+      <MonthSwitcher
+        selectedMonth={selectedMonth}
+        basePath="/nawyki"
+        year={year}
+        years={habitYears}
+      />
 
       {/* Bez nagłówka — miesiąc widać w przełączniku nad kartą, a nazwa sekcji
           tylko powtarzałaby to samo. Tytuł strony jest w h1 dla czytników. */}

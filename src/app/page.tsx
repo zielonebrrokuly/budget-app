@@ -10,6 +10,7 @@ import { MONTH_NAMES } from "@/lib/categories";
 import { categoryChartRowEquivalent } from "@/lib/categoryChart";
 import type { DashboardSectionId } from "@/lib/dashboardSections";
 import {
+  getAvailableYears,
   getCategoryBreakdown,
   getDashboardSectionOrder,
   getMonthTotals,
@@ -26,14 +27,16 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; year?: string }>;
 }) {
   const params = await searchParams;
   const now = new Date();
-  const year = now.getFullYear();
+  // Rok z adresu, nie tylko z zegara — po zmianie roku poprzednie miesiące
+  // muszą pozostać osiągalne, a nie znikać z przełącznika.
+  const year = params.year ? Number(params.year) : now.getFullYear();
   const selectedMonth = params.month !== undefined ? Number(params.month) : now.getMonth();
 
-  const [totals, runningBalance, breakdown, plannedExpenses, tileVisibility, sectionOrder, recentLimit] =
+  const [totals, runningBalance, breakdown, plannedExpenses, tileVisibility, sectionOrder, recentLimit, years] =
     await Promise.all([
       getMonthTotals(year, selectedMonth),
       getRunningBalance(year, selectedMonth),
@@ -42,6 +45,7 @@ export default async function DashboardPage({
       getTileVisibility(),
       getDashboardSectionOrder(),
       getRecentTransactionsLimit(),
+      getAvailableYears(),
     ]);
 
   // Liczba pokazanych ostatnich transakcji nie przekracza limitu z Ustawień,
@@ -95,8 +99,8 @@ export default async function DashboardPage({
           widać w przełączniku poniżej, a nazwę sekcji w nawigacji. */}
       <h1 className="sr-only">Dashboard — {monthLabel}</h1>
 
-      <MonthPicker selectedMonth={selectedMonth} year={year} />
-      <MonthSwitcher selectedMonth={selectedMonth} />
+      <MonthPicker selectedMonth={selectedMonth} year={year} years={years} />
+      <MonthSwitcher selectedMonth={selectedMonth} year={year} years={years} />
 
       <DashboardSections initialOrder={sectionOrder} sections={sections} />
     </div>

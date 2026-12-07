@@ -287,3 +287,10 @@ export async function getHabitEntries(from: Date, to: Date) {
   }
   return byHabit;
 }
+
+export async function getHabitYears() {
+  const rows = await prisma.habitEntry.findMany({ select: { date: true } });
+  const years = new Set(rows.map((r) => r.date.getFullYear()));
+  years.add(new Date().getFullYear());
+  return Array.from(years).sort((a, b) => b - a);
+}
