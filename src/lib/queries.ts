@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import { DASHBOARD_SECTIONS, DASHBOARD_SECTION_ORDER_KEY, type DashboardSectionId } from "./dashboardSections";
-import { FOOD_BUDGET_CATEGORY, FOOD_BUDGET_DESCRIPTION } from "./foodBudget";
+import { FOOD_BUDGET_CATEGORY } from "./foodBudget";
 import { TILE_KEYS, type TileKey } from "./tiles";
 import { RECENT_TRANSACTIONS_LIMIT_KEY, DEFAULT_RECENT_TRANSACTIONS_LIMIT } from "./recentTransactions";
 
@@ -194,16 +194,35 @@ export async function getPlannedExpenses(year: number, month: number) {
   });
 }
 
-export async function getFoodBudget(year: number, month: number) {
+// Stan karty na jedzenie w danym miesiącu: ile doładowano (suma wydatków
+// Jedzenie), ile z tego poszło na zakupy odhaczone jako „z karty jedzenie",
+// i ile zostało.
+export async function getFoodCard(year: number, month: number) {
   const { start, end } = monthRange(year, month);
-  return prisma.transaction.findFirst({
-    where: {
-      type: "EXPENSE",
-      category: FOOD_BUDGET_CATEGORY,
-      description: FOOD_BUDGET_DESCRIPTION,
-      date: { gte: start, lt: end },
-    },
-  });
+  const [pool, used] = await Promise.all([
+    prisma.transaction.aggregate({
+      _sum: { amount: true },
+      where: {
+        type: "EXPENSE",
+        category: FOOD_BUDGET_CATEGORY,
+        date: { gte: start, lt: end },
+      },
+    }),
+    prisma.transaction.aggregate({
+      _sum: { amount: true },
+      where: {
+        type: "EXPENSE",
+        deductedFromFood: true,
+        date: { gte: start, lt: end },
+      },
+    }),
+  ]);
+
+  // Odjęcia POMNIEJSZAJĄ wpisy Jedzenie, więc ich suma to już stan po odjęciach.
+  // Pierwotne doładowanie odtwarzamy jako „to, co zostało + to, co zeszło".
+  const remaining = Math.round((pool._sum.amount ?? 0) * 100) / 100;
+  const spent = Math.round((used._sum.amount ?? 0) * 100) / 100;
+  return { remaining, spent, loaded: Math.round((remaining + spent) * 100) / 100 };
 }
 
 export type CategoryMonthTransaction = {

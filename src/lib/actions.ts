@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "./prisma";
 import { DASHBOARD_SECTION_ORDER_KEY, type DashboardSectionId } from "./dashboardSections";
-import { FOOD_BUDGET_CATEGORY, FOOD_BUDGET_DESCRIPTION, DEFAULT_FOOD_BUDGET } from "./foodBudget";
+import { FOOD_BUDGET_CATEGORY } from "./foodBudget";
 import { TILE_KEYS } from "./tiles";
 import { RECENT_TRANSACTIONS_LIMIT_KEY } from "./recentTransactions";
 import { evalAmount } from "./calc";
@@ -45,58 +45,98 @@ function revalidateAll() {
   revalidatePath("/ustawienia/kategorie");
 }
 
-const isFoodMarker = (category: string, description: string | null) =>
-  category === FOOD_BUDGET_CATEGORY && description === FOOD_BUDGET_DESCRIPTION;
+// Wydatek w kategorii Jedzenie JEST doładowaniem karty, więc nie może sam z
+// siebie schodzić — inaczej doładowanie zjadałoby samo siebie.
+const isFoodTopUp = (category: string) => category === FOOD_BUDGET_CATEGORY;
 
 // Odejmuje `amount` od budżetu Jedzenie w danym miesiącu (albo od 1000, gdy brak wpisu).
-// Ten sam wzorzec find-or-create + audyt co setFoodBudget. Miesiąc liczony w UTC,
-// bo daty transakcji zapisujemy jako północ UTC.
-async function deductFromFoodBudget(date: Date, amount: number) {
-  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+function monthBoundsUtc(date: Date) {
+  return {
+    start: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)),
+    end: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)),
+  };
+}
 
-  const existing = await prisma.transaction.findFirst({
+/** Doładowania karty w danym miesiącu, od najstarszego — w takiej kolejności są zjadane. */
+async function foodTopUps(date: Date) {
+  const { start, end } = monthBoundsUtc(date);
+  return prisma.transaction.findMany({
     where: {
       type: "EXPENSE",
       category: FOOD_BUDGET_CATEGORY,
-      description: FOOD_BUDGET_DESCRIPTION,
       date: { gte: start, lt: end },
     },
+    orderBy: [{ date: "asc" }, { createdAt: "asc" }],
   });
+}
 
-  const base = existing ? existing.amount : DEFAULT_FOOD_BUDGET;
-  const newAmount = Math.max(0, Math.round((base - amount) * 100) / 100);
+export async function foodRemaining(date: Date) {
+  const rows = await foodTopUps(date);
+  return Math.round(rows.reduce((sum, r) => sum + r.amount, 0) * 100) / 100;
+}
 
-  if (existing) {
-    await prisma.$transaction([
-      prisma.transactionAudit.create({
-        data: {
-          transactionId: existing.id,
-          action: "UPDATED",
-          type: existing.type,
-          oldDate: existing.date,
-          oldAmount: existing.amount,
-          oldCategory: existing.category,
-          oldDescription: existing.description,
-          newDate: existing.date,
-          newAmount,
-          newCategory: existing.category,
-          newDescription: existing.description,
-        },
-      }),
-      prisma.transaction.update({ where: { id: existing.id }, data: { amount: newAmount } }),
-    ]);
-  } else {
+async function setAmountWithAudit(row: { id: string; type: string; date: Date; amount: number; category: string; description: string | null }, amount: number) {
+  await prisma.$transaction([
+    prisma.transactionAudit.create({
+      data: {
+        transactionId: row.id,
+        action: "UPDATED",
+        type: row.type,
+        oldDate: row.date,
+        oldAmount: row.amount,
+        oldCategory: row.category,
+        oldDescription: row.description,
+        newDate: row.date,
+        newAmount: amount,
+        newCategory: row.category,
+        newDescription: row.description,
+      },
+    }),
+    prisma.transaction.update({ where: { id: row.id }, data: { amount } }),
+  ]);
+}
+
+// Zdejmuje `amount` z doładowań karty, zaczynając od najstarszego; gdy jedno się
+// wyczerpie, bierze z następnego. Ujemna kwota oddaje pieniądze (cofnięcie
+// odhaczenia) — wraca do NAJNOWSZEGO doładowania, bo nie wiemy, z których
+// dokładnie zeszła; suma na karcie zgadza się tak czy tak.
+function brakNaKarcie(remaining: number) {
+  return remaining <= 0
+    ? "Na karcie jedzenie nic nie zostało w tym miesiącu — najpierw dodaj doładowanie (wydatek w kategorii Jedzenie)."
+    : `Na karcie jedzenie zostało ${remaining.toFixed(2).replace(".", ",")} zł — zmniejsz kwotę albo dodaj doładowanie.`;
+}
+
+async function consumeFoodBudget(date: Date, amount: number) {
+  const rows = await foodTopUps(date);
+
+  if (amount < 0) {
+    const target = rows[rows.length - 1];
+    if (target) {
+      await setAmountWithAudit(target, Math.round((target.amount - amount) * 100) / 100);
+      return;
+    }
+    // Nie ma do czego oddać (np. doładowanie zostało w międzyczasie usunięte) —
+    // tworzymy je z powrotem, żeby pieniądze nie wyparowały z karty.
     await assertCategoryExists("EXPENSE", FOOD_BUDGET_CATEGORY);
     await prisma.transaction.create({
       data: {
         type: "EXPENSE",
         category: FOOD_BUDGET_CATEGORY,
-        description: FOOD_BUDGET_DESCRIPTION,
-        amount: newAmount,
-        date: start,
+        description: "Zwrot na kartę",
+        amount: Math.round(-amount * 100) / 100,
+        date: monthBoundsUtc(date).start,
       },
     });
+    return;
+  }
+
+  let left = amount;
+  for (const row of rows) {
+    if (left <= 0) break;
+    const take = Math.min(row.amount, left);
+    if (take <= 0) continue;
+    await setAmountWithAudit(row, Math.round((row.amount - take) * 100) / 100);
+    left = Math.round((left - take) * 100) / 100;
   }
 }
 
@@ -117,14 +157,20 @@ export async function createTransaction(
     const deductFromFood =
       !!formData.get("deductFromFood") &&
       type === "EXPENSE" &&
-      !isFoodMarker(category, description);
+      !isFoodTopUp(category);
+
+    // Sprawdzamy PRZED zapisem — inaczej wpis by powstał, a odjęcie się nie udało.
+    if (deductFromFood) {
+      const remaining = await foodRemaining(date);
+      if (amount > remaining) return { error: brakNaKarcie(remaining) };
+    }
 
     await prisma.transaction.create({
       data: { type, category, amount, date, description, deductedFromFood: deductFromFood },
     });
 
     if (deductFromFood) {
-      await deductFromFoodBudget(date, amount);
+      await consumeFoodBudget(date, amount);
     }
 
     revalidateAll();
@@ -159,7 +205,15 @@ export async function updateTransaction(
     const nowDeducted =
       !!formData.get("deductFromFood") &&
       type === "EXPENSE" &&
-      !isFoodMarker(category, description);
+      !isFoodTopUp(category);
+
+    // Przy edycji stara kwota najpierw wraca na kartę, więc liczy się do limitu.
+    if (nowDeducted) {
+      const remaining = await foodRemaining(date);
+      const zwracane =
+        wasDeducted && existing.date.getUTCMonth() === date.getUTCMonth() ? existing.amount : 0;
+      if (amount > remaining + zwracane) return { error: brakNaKarcie(remaining + zwracane) };
+    }
 
     await prisma.$transaction([
       prisma.transactionAudit.create({
@@ -186,10 +240,10 @@ export async function updateTransaction(
     // Odwróć starą kwotę (jeśli była odjęta), zastosuj nową (jeśli ma być odjęta) —
     // pokrywa też przypadek "checkbox nadal zaznaczony, ale kwota/data się zmieniły".
     if (wasDeducted) {
-      await deductFromFoodBudget(existing.date, -existing.amount);
+      await consumeFoodBudget(existing.date, -existing.amount);
     }
     if (nowDeducted) {
-      await deductFromFoodBudget(date, amount);
+      await consumeFoodBudget(date, amount);
     }
 
     revalidateAll();
@@ -217,6 +271,12 @@ export async function deleteTransaction(id: string) {
     }),
     prisma.transaction.delete({ where: { id } }),
   ]);
+
+  // Wydatek schodził z karty jedzenie, więc po jego usunięciu kwota musi na nią
+  // wrócić — inaczej karta zostaje trwale uszczuplona o coś, czego już nie ma.
+  if (existing.deductedFromFood) {
+    await consumeFoodBudget(existing.date, -existing.amount);
+  }
 
   revalidateAll();
 }
@@ -414,74 +474,6 @@ export async function deletePlannedExpense(id: string) {
   await prisma.plannedExpense.delete({ where: { id } });
   revalidatePath("/");
 }
-
-export async function setFoodBudget(
-  _prevState: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  try {
-    const year = Number(formData.get("year"));
-    const month = Number(formData.get("month"));
-    if (!Number.isInteger(year) || !Number.isInteger(month)) {
-      return { error: "Nieprawidłowy miesiąc." };
-    }
-    await assertCategoryExists("EXPENSE", FOOD_BUDGET_CATEGORY);
-
-    // Północ UTC — spójnie z resztą danych (reimport + daty z formularza),
-    // żeby marker trafiał we właściwy miesiąc niezależnie od strefy serwera.
-    const start = new Date(Date.UTC(year, month, 1));
-    const end = new Date(Date.UTC(year, month + 1, 1));
-
-    const existing = await prisma.transaction.findFirst({
-      where: {
-        type: "EXPENSE",
-        category: FOOD_BUDGET_CATEGORY,
-        description: FOOD_BUDGET_DESCRIPTION,
-        date: { gte: start, lt: end },
-      },
-    });
-
-    const amount = parseAmount(formData.get("amount"));
-
-    if (existing) {
-      await prisma.$transaction([
-        prisma.transactionAudit.create({
-          data: {
-            transactionId: existing.id,
-            action: "UPDATED",
-            type: existing.type,
-            oldDate: existing.date,
-            oldAmount: existing.amount,
-            oldCategory: existing.category,
-            oldDescription: existing.description,
-            newDate: existing.date,
-            newAmount: amount,
-            newCategory: existing.category,
-            newDescription: existing.description,
-          },
-        }),
-        prisma.transaction.update({ where: { id: existing.id }, data: { amount } }),
-      ]);
-    } else {
-      await prisma.transaction.create({
-        data: {
-          type: "EXPENSE",
-          category: FOOD_BUDGET_CATEGORY,
-          description: FOOD_BUDGET_DESCRIPTION,
-          amount,
-          date: start,
-        },
-      });
-    }
-
-    revalidateAll();
-    return { success: true };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Coś poszło nie tak." };
-  }
-}
-
-// ---------- Nawyki ----------
 
 export async function createHabit(
   _prevState: ActionState,

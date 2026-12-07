@@ -1,11 +1,10 @@
 import { FoodBudgetPanel } from "@/components/FoodBudgetPanel";
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionsSearch } from "@/components/TransactionsSearch";
-import { MONTH_NAMES } from "@/lib/categories";
 import {
   getAvailableYears,
   getCategories,
-  getFoodBudget,
+  getFoodCard,
   getTransactions,
 } from "@/lib/queries";
 
@@ -35,12 +34,12 @@ export default async function TransakcjePage({
   // Panel Jedzenie dotyczy konkretnego miesiąca; przy „Cały rok" bierzemy bieżący.
   const budgetMonth = month ?? now.getMonth();
 
-  const [years, transactions, expenseCategories, incomeCategories, foodBudget] = await Promise.all([
+  const [years, transactions, expenseCategories, incomeCategories, foodCard] = await Promise.all([
     getAvailableYears(),
     getTransactions(type, year, month, category),
     getCategories("EXPENSE"),
     getCategories("INCOME"),
-    getFoodBudget(year, budgetMonth),
+    getFoodCard(year, budgetMonth),
   ]);
 
   // Filtr kategorii musi obejmować obie strony, inaczej przy „wydatki i przychody”
@@ -74,10 +73,9 @@ export default async function TransakcjePage({
           </div>
           <div className={outlineBox}>
             <FoodBudgetPanel
-              year={year}
-              month={budgetMonth}
-              monthLabel={`${MONTH_NAMES[budgetMonth]} ${year}`}
-              amount={foodBudget?.amount ?? null}
+              remaining={foodCard.remaining}
+              spent={foodCard.spent}
+              loaded={foodCard.loaded}
             />
           </div>
         </div>
