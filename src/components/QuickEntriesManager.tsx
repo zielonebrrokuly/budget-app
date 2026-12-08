@@ -1,7 +1,12 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { createQuickEntry, deleteQuickEntry, type ActionState } from "@/lib/actions";
+import {
+  addQuickEntryFromHistory,
+  createQuickEntry,
+  deleteQuickEntry,
+  type ActionState,
+} from "@/lib/actions";
 import { AmountInput } from "@/components/AmountInput";
 import { CategorySelect, type CategoryOption } from "@/components/CategorySelect";
 import { formatCurrency } from "@/lib/format";
@@ -16,12 +21,22 @@ type QuickEntry = {
   amount: number | null;
 };
 
+type Podpowiedz = {
+  type: string;
+  category: string;
+  description: string | null;
+  amount: number | null;
+};
+
 export function QuickEntriesManager({
   entries,
+  podpowiedzi,
   expenseCategories,
   incomeCategories,
 }: {
   entries: QuickEntry[];
+  /** Wpisy powtarzające się w historii — gotowe do dodania jednym kliknięciem. */
+  podpowiedzi: Podpowiedz[];
   expenseCategories: CategoryOption[];
   incomeCategories: CategoryOption[];
 }) {
@@ -72,9 +87,8 @@ export function QuickEntriesManager({
         ))}
         {entries.length === 0 && (
           <p className="text-sm text-muted py-2">
-            Nie masz jeszcze żadnych skrótów. Dopóki ich nie dodasz, podpowiedzi przy dodawaniu
-            transakcji biorą się z historii — z wpisów, które powtarzały się w ostatnich
-            miesiącach.
+            Nie masz jeszcze żadnych skrótów — nad formularzem dodawania transakcji nie pojawi
+            się więc żaden chip.
           </p>
         )}
       </div>
@@ -124,6 +138,33 @@ export function QuickEntriesManager({
         </button>
       </form>
       {state.error && <p className="text-xs text-negative">{state.error}</p>}
+
+      {podpowiedzi.length > 0 && (
+        <div className="pt-4 border-t border-border">
+          <h3 className="text-sm font-medium text-foreground mb-1">Z Twojej historii</h3>
+          <p className="text-xs text-muted mb-3">
+            Wpisy, które powtarzały się w ostatnich miesiącach. Kliknij, żeby zrobić z nich
+            skrót — dopóki tego nie zrobisz, nie pojawiają się nigdzie poza tą listą.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {podpowiedzi.map((p) => (
+              <form
+                key={`${p.type}-${p.category}-${p.description ?? ""}`}
+                action={addQuickEntryFromHistory.bind(null, p)}
+              >
+                <button
+                  type="submit"
+                  className="rounded-full border border-border bg-surface-alt px-2.5 py-1 text-xs text-muted hover:text-foreground hover:border-muted transition-colors"
+                >
+                  + {p.category}
+                  {p.description ? ` · ${p.description}` : ""}
+                  {p.amount !== null ? ` — ${p.amount} zł` : ""}
+                </button>
+              </form>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

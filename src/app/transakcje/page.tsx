@@ -5,7 +5,6 @@ import {
   getAvailableYears,
   getCategories,
   getFoodCard,
-  getFrequentEntries,
   getQuickEntries,
   getTransactions,
 } from "@/lib/queries";
@@ -36,13 +35,12 @@ export default async function TransakcjePage({
   // Panel Jedzenie dotyczy konkretnego miesiąca; przy „Cały rok" bierzemy bieżący.
   const budgetMonth = month ?? now.getMonth();
 
-  const [years, transactions, expenseCategories, incomeCategories, foodCard, zHistorii, skroty] = await Promise.all([
+  const [years, transactions, expenseCategories, incomeCategories, foodCard, skroty] = await Promise.all([
     getAvailableYears(),
     getTransactions(type, year, month, category),
     getCategories("EXPENSE"),
     getCategories("INCOME"),
     getFoodCard(year, budgetMonth),
-    getFrequentEntries(),
     getQuickEntries(),
   ]);
 
@@ -62,18 +60,15 @@ export default async function TransakcjePage({
     month !== now.getMonth() ||
     year !== now.getFullYear();
 
-  // Skróty zdefiniowane ręcznie mają pierwszeństwo. Dopiero gdy ich nie ma,
-  // podpowiadamy to, co samo się powtarza w historii — żeby formularz był
-  // użyteczny od pierwszego dnia, bez konfigurowania czegokolwiek.
-  const szablony =
-    skroty.length > 0
-      ? skroty.map((s) => ({
-          type: s.type,
-          category: s.category,
-          description: s.description,
-          amount: s.amount,
-        }))
-      : zHistorii;
+  // Chipy pochodzą WYŁĄCZNIE z tego, co sam zdefiniowałeś w Ustawieniach.
+  // Wcześniej przy pustej liście wskakiwały podpowiedzi z historii — wtedy
+  // widać skróty, których nie ma w ustawieniach, i nie wiadomo skąd się wzięły.
+  const szablony = skroty.map((s) => ({
+    type: s.type,
+    category: s.category,
+    description: s.description,
+    amount: s.amount,
+  }));
 
   const outlineBox = "bg-surface rounded-2xl p-5";
 

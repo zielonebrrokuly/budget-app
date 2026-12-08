@@ -629,3 +629,33 @@ export async function deleteQuickEntry(id: string) {
   revalidateAll();
   revalidatePath("/ustawienia/szybkie");
 }
+
+/** Dodaje skrót z gotowej podpowiedzi (lista „z historii" w Ustawieniach). */
+export async function addQuickEntryFromHistory(entry: {
+  type: string;
+  category: string;
+  description: string | null;
+  amount: number | null;
+}) {
+  const type = entry.type === "INCOME" ? "INCOME" : "EXPENSE";
+  await assertCategoryExists(type, entry.category);
+
+  const istnieje = await prisma.quickEntry.findFirst({
+    where: { type, category: entry.category, description: entry.description },
+  });
+  if (istnieje) return;
+
+  const last = await prisma.quickEntry.findFirst({ orderBy: { sortOrder: "desc" } });
+  await prisma.quickEntry.create({
+    data: {
+      type,
+      category: entry.category,
+      description: entry.description,
+      amount: entry.amount,
+      sortOrder: (last?.sortOrder ?? -1) + 1,
+    },
+  });
+
+  revalidateAll();
+  revalidatePath("/ustawienia/szybkie");
+}
