@@ -56,6 +56,9 @@ export function PeriodFilter({
   activeType,
   liveQuery,
   onLiveQueryChange,
+  onlyFood,
+  onOnlyFoodChange,
+  foodCount,
 }: {
   basePath: string;
   years: number[];
@@ -68,6 +71,10 @@ export function PeriodFilter({
   activeType?: "EXPENSE" | "INCOME";
   liveQuery: string;
   onLiveQueryChange: (value: string) => void;
+  /** Szybkie zawężenie do zakupów opłaconych kartą jedzenie. */
+  onlyFood?: boolean;
+  onOnlyFoodChange?: (value: boolean) => void;
+  foodCount?: number;
 }) {
   const [open, setOpen] = useState(advancedActive);
 
@@ -91,6 +98,21 @@ export function PeriodFilter({
           placeholder="Szukaj…"
           className="flex-1 min-w-0 bg-transparent border-0 p-0 text-sm text-foreground placeholder:text-muted focus:outline-none"
         />
+        {onOnlyFoodChange && (foodCount ?? 0) > 0 && (
+          <button
+            type="button"
+            aria-pressed={!!onlyFood}
+            onClick={() => onOnlyFoodChange(!onlyFood)}
+            title="Pokaż tylko zakupy opłacone kartą jedzenie"
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium border transition-colors ${
+              onlyFood
+                ? "bg-accent border-accent text-white"
+                : "bg-surface-alt border-border text-muted hover:text-foreground"
+            }`}
+          >
+            z karty jedzenie {foodCount}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}

@@ -52,16 +52,26 @@ export function TransactionsSearch({
   listClassName?: string;
 }) {
   const [liveQuery, setLiveQuery] = useState("");
+  // Filtr działa po stronie przeglądarki, tak jak szukanie — wszystkie wpisy za
+  // dany okres są już wczytane, więc przełączenie jest natychmiastowe.
+  const [onlyFood, setOnlyFood] = useState(false);
+
+  const foodCount = useMemo(
+    () => transactions.filter((t) => t.deductedFromFood).length,
+    [transactions],
+  );
 
   const filtered = useMemo(() => {
     const q = liveQuery.trim().toLowerCase();
-    if (!q) return transactions;
-    return transactions.filter(
-      (t) =>
+    return transactions.filter((t) => {
+      if (onlyFood && !t.deductedFromFood) return false;
+      if (!q) return true;
+      return (
         t.category.toLowerCase().includes(q) ||
-        (t.description ?? "").toLowerCase().includes(q),
-    );
-  }, [transactions, liveQuery]);
+        (t.description ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [transactions, liveQuery, onlyFood]);
 
   return (
     <>
@@ -77,6 +87,9 @@ export function TransactionsSearch({
           activeType={activeType}
           liveQuery={liveQuery}
           onLiveQueryChange={setLiveQuery}
+          onlyFood={onlyFood}
+          onOnlyFoodChange={setOnlyFood}
+          foodCount={foodCount}
         />
       </div>
       <div className={`${outlineBox} ${listClassName ?? ""}`}>
