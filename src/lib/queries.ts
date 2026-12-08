@@ -3,6 +3,7 @@ import { DASHBOARD_SECTIONS, DASHBOARD_SECTION_ORDER_KEY, type DashboardSectionI
 import { FOOD_BUDGET_CATEGORY } from "./foodBudget";
 import { TILE_KEYS, type TileKey } from "./tiles";
 import { RECENT_TRANSACTIONS_LIMIT_KEY, DEFAULT_RECENT_TRANSACTIONS_LIMIT } from "./recentTransactions";
+import { MONTHLY_LIMIT_KEY } from "./monthlyLimit";
 
 export async function getDashboardSectionOrder(): Promise<DashboardSectionId[]> {
   const setting = await prisma.setting.findUnique({ where: { key: DASHBOARD_SECTION_ORDER_KEY } });
@@ -313,4 +314,67 @@ export async function getHabitYears() {
   const years = new Set(rows.map((r) => r.date.getFullYear()));
   years.add(new Date().getFullYear());
   return Array.from(years).sort((a, b) => b - a);
+}
+
+export type FrequentEntry = {
+  type: string;
+  category: string;
+  description: string | null;
+  amount: number;
+  months: number;
+};
+
+// Szablony wyliczamy z historii zamiast kazac je zakladac recznie: bierzemy
+// pary kategoria+opis, ktore wracaly w co najmniej trzech roznych miesiacach,
+// i podpowiadamy ostatnia uzyta kwote.
+export async function getFrequentEntries(limit = 6): Promise<FrequentEntry[]> {
+  const from = new Date();
+  from.setMonth(from.getMonth() - 6);
+
+  const rows = await prisma.transaction.findMany({
+    where: { date: { gte: from } },
+    select: { type: true, category: true, description: true, amount: true, date: true },
+    orderBy: { date: "desc" },
+  });
+
+  const grupy = new Map<
+    string,
+    { type: string; category: string; description: string | null; amount: number; months: Set<string> }
+  >();
+
+  for (const r of rows) {
+    const key = `${r.type}|${r.category}|${r.description ?? ""}`;
+    const miesiac = `${r.date.getFullYear()}-${r.date.getMonth()}`;
+    const istnieje = grupy.get(key);
+    if (istnieje) {
+      istnieje.months.add(miesiac);
+    } else {
+      // Rows ida od najnowszych, wiec pierwsza napotkana kwota to ostatnia uzyta.
+      grupy.set(key, {
+        type: r.type,
+        category: r.category,
+        description: r.description,
+        amount: r.amount,
+        months: new Set([miesiac]),
+      });
+    }
+  }
+
+  return Array.from(grupy.values())
+    .filter((g) => g.months.size >= 3)
+    .sort((a, b) => b.months.size - a.months.size)
+    .slice(0, limit)
+    .map((g) => ({
+      type: g.type,
+      category: g.category,
+      description: g.description,
+      amount: g.amount,
+      months: g.months.size,
+    }));
+}
+
+export async function getMonthlyLimit(): Promise<number | null> {
+  const row = await prisma.setting.findUnique({ where: { key: MONTHLY_LIMIT_KEY } });
+  const parsed = row ? Number(row.value) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }

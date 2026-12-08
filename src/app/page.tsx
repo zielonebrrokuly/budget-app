@@ -2,6 +2,7 @@ import { Card } from "@/components/Card";
 import { CategoryPieChart } from "@/components/CategoryPieChart";
 import { DashboardSections } from "@/components/DashboardSections";
 import { DashboardTiles } from "@/components/DashboardTiles";
+import { MonthlyLimitBar } from "@/components/MonthlyLimitBar";
 import { MonthPicker } from "@/components/MonthPicker";
 import { MonthSwitcher } from "@/components/MonthSwitcher";
 import { PlannedExpensesList } from "@/components/PlannedExpensesList";
@@ -11,6 +12,7 @@ import { categoryChartRowEquivalent } from "@/lib/categoryChart";
 import type { DashboardSectionId } from "@/lib/dashboardSections";
 import {
   getAvailableYears,
+  getMonthlyLimit,
   getCategoryBreakdown,
   getDashboardSectionOrder,
   getMonthTotals,
@@ -36,7 +38,7 @@ export default async function DashboardPage({
   const year = params.year ? Number(params.year) : now.getFullYear();
   const selectedMonth = params.month !== undefined ? Number(params.month) : now.getMonth();
 
-  const [totals, runningBalance, breakdown, plannedExpenses, tileVisibility, sectionOrder, recentLimit, years] =
+  const [totals, runningBalance, breakdown, plannedExpenses, tileVisibility, sectionOrder, recentLimit, years, monthlyLimit] =
     await Promise.all([
       getMonthTotals(year, selectedMonth),
       getRunningBalance(year, selectedMonth),
@@ -46,6 +48,7 @@ export default async function DashboardPage({
       getDashboardSectionOrder(),
       getRecentTransactionsLimit(),
       getAvailableYears(),
+      getMonthlyLimit(),
     ]);
 
   // Liczba pokazanych ostatnich transakcji nie przekracza limitu z Ustawień,
@@ -101,6 +104,14 @@ export default async function DashboardPage({
 
       <MonthPicker selectedMonth={selectedMonth} year={year} years={years} />
       <MonthSwitcher selectedMonth={selectedMonth} year={year} years={years} />
+
+      {/* Poza mechanizmem kolejności sekcji — pasek ma być zawsze u góry,
+          bo jego sens polega na tym, że widzisz go od razu po wejściu. */}
+      {monthlyLimit !== null && (
+        <Card>
+          <MonthlyLimitBar spent={totals.expense} limit={monthlyLimit} />
+        </Card>
+      )}
 
       <DashboardSections initialOrder={sectionOrder} sections={sections} />
     </div>

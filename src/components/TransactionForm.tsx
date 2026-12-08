@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createTransaction, type ActionState } from "@/lib/actions";
 import { AmountInput } from "@/components/AmountInput";
 import { CategorySelect, type CategoryOption } from "@/components/CategorySelect";
@@ -21,20 +22,48 @@ function todayIso() {
 
 const WEEKDAYS_PL = ["nie", "pon", "wt", "śr", "czw", "pt", "sob"];
 
+type Szablon = {
+  type: string;
+  category: string;
+  description: string | null;
+  amount: number;
+};
+
 export function TransactionForm({
   expenseCategories,
   incomeCategories,
   initialType = "EXPENSE",
+  szablony = [],
 }: {
   expenseCategories: CategoryOption[];
   incomeCategories: CategoryOption[];
   initialType?: "EXPENSE" | "INCOME";
+  /** Często powtarzane wpisy z historii — kliknięcie wypełnia formularz. */
+  szablony?: Szablon[];
 }) {
   // Jeden formularz na oba rodzaje — przełącznik zamiast dwóch osobnych stron.
   const [type, setType] = useState<"EXPENSE" | "INCOME">(initialType);
   const categories = type === "INCOME" ? incomeCategories : expenseCategories;
   const [state, formAction, pending] = useActionState(createTransaction, initialState);
   const formRef = useRef<HTMLFormElement>(null);
+
+  // Szablon tylko WYPEŁNIA pola — nic nie zapisuje. Kwoty bywają różne co
+  // miesiąc, więc ostatnia użyta jest podpowiedzią do poprawienia, nie pewnikiem.
+  const uzyjSzablonu = (sz: Szablon) => {
+    const f = formRef.current;
+    if (!f) return;
+    // flushSync, bo zmiana rodzaju przemontowuje listę kategorii (key={type});
+    // bez tego ustawiona kategoria zostałaby skasowana przez kolejny render.
+    flushSync(() => setType(sz.type === "INCOME" ? "INCOME" : "EXPENSE"));
+
+    const ustaw = (name: string, value: string) => {
+      const el = f.elements.namedItem(name);
+      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value = value;
+    };
+    ustaw("category", sz.category);
+    ustaw("amount", String(sz.amount).replace(".", ","));
+    ustaw("description", sz.description ?? "");
+  };
   const [date, setDate] = useState(todayIso());
   const scrollRef = useRef<HTMLDivElement>(null);
   const todayRef = useRef<HTMLButtonElement>(null);
@@ -75,6 +104,22 @@ export function TransactionForm({
   return (
     <form ref={formRef} action={formAction} className="flex flex-col gap-2.5">
       <input type="hidden" name="type" value={type} />
+
+      {szablony.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {szablony.map((sz) => (
+            <button
+              key={`${sz.type}-${sz.category}-${sz.description ?? ""}`}
+              type="button"
+              onClick={() => uzyjSzablonu(sz)}
+              title={`${sz.category}${sz.description ? " · " + sz.description : ""} — ostatnio ${sz.amount} zł`}
+              className="rounded-full border border-border bg-surface-alt px-2 py-0.5 text-[11px] text-muted hover:text-foreground hover:border-muted transition-colors max-w-full truncate"
+            >
+              {sz.description || sz.category}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="flex gap-1 rounded-xl bg-surface-alt border border-border p-1">
         {(["EXPENSE", "INCOME"] as const).map((t) => (

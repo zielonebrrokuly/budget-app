@@ -11,11 +11,14 @@ export function AmountInput({
   className,
   placeholder,
   required,
+  name = "amount",
 }: {
   defaultValue?: string;
   className?: string;
   placeholder?: string;
   required?: boolean;
+  /** Domyślnie „amount" — inna nazwa dla pól, które nie są kwotą transakcji. */
+  name?: string;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
 
@@ -23,7 +26,7 @@ export function AmountInput({
     <div className="relative">
       <input
         type="text"
-        name="amount"
+        name={name}
         inputMode="text"
         autoComplete="off"
         defaultValue={defaultValue}

@@ -12,6 +12,8 @@
   --accent-hover: #3d78e0;
   --positive: #3ddc9a;
   --negative: #f76a6a;
+  /* Ostrzeżenie: limit prawie wyczerpany — między zielonym a czerwonym. */
+  --warning: #e0a458;
   --sidebar-w: 15rem;
 }
 
@@ -41,6 +43,7 @@
   --color-accent-hover: var(--accent-hover);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
+  --color-warning: var(--warning);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

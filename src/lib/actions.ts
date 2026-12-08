@@ -6,6 +6,7 @@ import { DASHBOARD_SECTION_ORDER_KEY, type DashboardSectionId } from "./dashboar
 import { FOOD_BUDGET_CATEGORY } from "./foodBudget";
 import { TILE_KEYS } from "./tiles";
 import { RECENT_TRANSACTIONS_LIMIT_KEY } from "./recentTransactions";
+import { MONTHLY_LIMIT_KEY } from "./monthlyLimit";
 import { evalAmount } from "./calc";
 
 export type ActionState = { error?: string; success?: boolean };
@@ -559,4 +560,35 @@ export async function toggleHabitEntry(habitId: string, dayIso: string) {
   }
 
   revalidatePath("/nawyki");
+}
+
+export async function setMonthlyLimit(
+  _prevState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  try {
+    // Własna nazwa pola: na stronie Ustawień jest już drugi formularz z „limit".
+    const raw = String(formData.get("monthlyLimit") ?? "").trim();
+
+    // Puste pole = wyłączenie limitu, a nie błąd — tak się go zdejmuje.
+    if (!raw) {
+      await prisma.setting.deleteMany({ where: { key: MONTHLY_LIMIT_KEY } });
+      revalidateAll();
+      return { success: true };
+    }
+
+    const limit = parseAmount(raw);
+    if (limit <= 0) return { error: "Podaj kwotę większą od zera albo zostaw puste pole." };
+
+    await prisma.setting.upsert({
+      where: { key: MONTHLY_LIMIT_KEY },
+      create: { key: MONTHLY_LIMIT_KEY, value: String(limit) },
+      update: { value: String(limit) },
+    });
+
+    revalidateAll();
+    return { success: true };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Coś poszło nie tak." };
+  }
 }
