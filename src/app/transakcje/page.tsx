@@ -6,6 +6,7 @@ import {
   getCategories,
   getFoodCard,
   getFrequentEntries,
+  getQuickEntries,
   getTransactions,
 } from "@/lib/queries";
 
@@ -35,13 +36,14 @@ export default async function TransakcjePage({
   // Panel Jedzenie dotyczy konkretnego miesiąca; przy „Cały rok" bierzemy bieżący.
   const budgetMonth = month ?? now.getMonth();
 
-  const [years, transactions, expenseCategories, incomeCategories, foodCard, szablony] = await Promise.all([
+  const [years, transactions, expenseCategories, incomeCategories, foodCard, zHistorii, skroty] = await Promise.all([
     getAvailableYears(),
     getTransactions(type, year, month, category),
     getCategories("EXPENSE"),
     getCategories("INCOME"),
     getFoodCard(year, budgetMonth),
     getFrequentEntries(),
+    getQuickEntries(),
   ]);
 
   // Filtr kategorii musi obejmować obie strony, inaczej przy „wydatki i przychody”
@@ -59,6 +61,19 @@ export default async function TransakcjePage({
     month === undefined ||
     month !== now.getMonth() ||
     year !== now.getFullYear();
+
+  // Skróty zdefiniowane ręcznie mają pierwszeństwo. Dopiero gdy ich nie ma,
+  // podpowiadamy to, co samo się powtarza w historii — żeby formularz był
+  // użyteczny od pierwszego dnia, bez konfigurowania czegokolwiek.
+  const szablony =
+    skroty.length > 0
+      ? skroty.map((s) => ({
+          type: s.type,
+          category: s.category,
+          description: s.description,
+          amount: s.amount,
+        }))
+      : zHistorii;
 
   const outlineBox = "bg-surface rounded-2xl p-5";
 

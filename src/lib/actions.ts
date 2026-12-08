@@ -592,3 +592,40 @@ export async function setMonthlyLimit(
     return { error: e instanceof Error ? e.message : "Coś poszło nie tak." };
   }
 }
+
+// ---------- Szybkie kategorie ----------
+
+export async function createQuickEntry(
+  _prevState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  try {
+    const type = parseType(formData.get("type"));
+    const category = String(formData.get("category") ?? "").trim();
+    if (!category) return { error: "Wybierz kategorię." };
+    await assertCategoryExists(type, category);
+
+    const description = String(formData.get("description") ?? "").trim() || null;
+
+    // Kwota jest opcjonalna — skrót bez niej podstawia samą kategorię.
+    const rawAmount = String(formData.get("amount") ?? "").trim();
+    const amount = rawAmount ? parseAmount(rawAmount) : null;
+
+    const last = await prisma.quickEntry.findFirst({ orderBy: { sortOrder: "desc" } });
+    await prisma.quickEntry.create({
+      data: { type, category, description, amount, sortOrder: (last?.sortOrder ?? -1) + 1 },
+    });
+
+    revalidateAll();
+    revalidatePath("/ustawienia/szybkie");
+    return { success: true };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Coś poszło nie tak." };
+  }
+}
+
+export async function deleteQuickEntry(id: string) {
+  await prisma.quickEntry.delete({ where: { id } });
+  revalidateAll();
+  revalidatePath("/ustawienia/szybkie");
+}

@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/ustawienia/kafelki", label: "Kafelki" },
   { href: "/ustawienia/kategorie", label: "Kategorie" },
   { href: "/ustawienia/nawyki", label: "Nawyki" },
+  { href: "/ustawienia/szybkie", label: "Szybkie kategorie" },
   { href: "/ustawienia/eksport", label: "Eksport" },
 ];
 

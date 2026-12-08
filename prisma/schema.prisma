@@ -92,3 +92,15 @@ model HabitEntry {
   @@unique([habitId, date])
   @@index([date])
 }
+
+// Szybkie kategorie: skróty definiowane ręcznie w Ustawieniach. Klik podstawia
+// kategorię i podpowiadaną kwotę do formularza — nic nie zapisuje samo.
+model QuickEntry {
+  id          String   @id @default(cuid())
+  type        String // "EXPENSE" | "INCOME"
+  category    String
+  description String?
+  amount      Float? // opcjonalna podpowiedź kwoty
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+}

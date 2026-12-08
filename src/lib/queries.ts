@@ -378,3 +378,9 @@ export async function getMonthlyLimit(): Promise<number | null> {
   const parsed = row ? Number(row.value) : NaN;
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
+
+export async function getQuickEntries() {
+  return prisma.quickEntry.findMany({
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+}

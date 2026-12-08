@@ -26,7 +26,8 @@ type Szablon = {
   type: string;
   category: string;
   description: string | null;
-  amount: number;
+  /** null = skrót bez podpowiadanej kwoty; pole zostaje puste. */
+  amount: number | null;
 };
 
 export function TransactionForm({
@@ -61,7 +62,7 @@ export function TransactionForm({
       if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value = value;
     };
     ustaw("category", sz.category);
-    ustaw("amount", String(sz.amount).replace(".", ","));
+    ustaw("amount", sz.amount === null ? "" : String(sz.amount).replace(".", ","));
     ustaw("description", sz.description ?? "");
   };
   const [date, setDate] = useState(todayIso());
@@ -112,7 +113,7 @@ export function TransactionForm({
               key={`${sz.type}-${sz.category}-${sz.description ?? ""}`}
               type="button"
               onClick={() => uzyjSzablonu(sz)}
-              title={`${sz.category}${sz.description ? " · " + sz.description : ""} — ostatnio ${sz.amount} zł`}
+              title={`${sz.category}${sz.description ? " · " + sz.description : ""}${sz.amount === null ? "" : ` — ${sz.amount} zł`}`}
               className="rounded-full border border-border bg-surface-alt px-2 py-0.5 text-[11px] text-muted hover:text-foreground hover:border-muted transition-colors max-w-full truncate"
             >
               {sz.description || sz.category}
