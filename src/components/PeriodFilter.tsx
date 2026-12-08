@@ -110,7 +110,7 @@ export function PeriodFilter({
                 : "bg-surface-alt border-border text-muted hover:text-foreground"
             }`}
           >
-            z karty jedzenie {foodCount}
+            Karta jedzenie
           </button>
         )}
         <button
